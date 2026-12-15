@@ -21,12 +21,17 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY backend ./backend
 
-# Pre-built catalog database so a fresh host starts with the full catalog already loaded.
+# Pre-built catalog database + import metadata so a fresh host starts with the full
+# catalog already loaded and does not kick off a costly re-import on every boot.
 COPY storage/karaoke.db /app/seed/karaoke.db
+COPY storage/catalog_import.json /app/seed/catalog_import.json
 
 RUN mkdir -p /var/data
 
 EXPOSE 8000
 
-# Seed the persistent storage with the catalog DB on first boot, then start the API.
-CMD mkdir -p "$VOZATIVA_STORAGE_DIR" && { [ -f "$VOZATIVA_STORAGE_DIR/karaoke.db" ] || cp /app/seed/karaoke.db "$VOZATIVA_STORAGE_DIR/karaoke.db"; } && exec uvicorn backend.main:app --host 0.0.0.0 --port "${PORT:-8000}"
+# Seed the persistent storage on first boot, then start the API.
+CMD mkdir -p "$VOZATIVA_STORAGE_DIR" \
+    && { [ -f "$VOZATIVA_STORAGE_DIR/karaoke.db" ] || cp /app/seed/karaoke.db "$VOZATIVA_STORAGE_DIR/karaoke.db"; } \
+    && { [ -f "$VOZATIVA_STORAGE_DIR/catalog_import.json" ] || cp /app/seed/catalog_import.json "$VOZATIVA_STORAGE_DIR/catalog_import.json"; } \
+    && exec uvicorn backend.main:app --host 0.0.0.0 --port "${PORT:-8000}"
