@@ -51,7 +51,7 @@ export function getBackendBase(): string {
 export function setBackendBase(url: string | null): void {
   if (url && url.trim()) localStorage.setItem(BACKEND_URL_KEY, trimBase(url));
   else localStorage.removeItem(BACKEND_URL_KEY);
-  _modePromise = null;
+  resetBackendMode();
 }
 
 function withBase(path: string): string {
@@ -77,25 +77,66 @@ function absolutizeDeep<T>(value: T): T {
   return value;
 }
 
-let _modePromise: Promise<"local-python" | "cloud-standalone"> | null = null;
+export type BackendMode = "local-python" | "cloud-standalone";
 
-export function getBackendMode(): Promise<"local-python" | "cloud-standalone"> {
-  if (_modePromise) return _modePromise;
-  _modePromise = (async () => {
-    try {
-      const resp = await fetch(withBase("/api/health"), { method: "GET" });
-      if (resp.ok) {
-        const data = (await resp.json()) as { status?: string; ml?: unknown };
-        if (data.status === "ok" && data.ml) {
-          return "local-python";
-        }
-      }
-    } catch {
-      // ignore
+// How long a negative (degraded) result is trusted before probing the server again, so the
+// app recovers on its own as soon as the Python backend becomes reachable again.
+const MODE_RETRY_MS = 12000;
+
+let _mode: BackendMode | null = null;
+let _modePromise: Promise<BackendMode> | null = null;
+let _modeCheckedAt = 0;
+const _modeListeners = new Set<(mode: BackendMode) => void>();
+
+function resetBackendMode(): void {
+  _mode = null;
+  _modePromise = null;
+  _modeCheckedAt = 0;
+}
+
+async function detectBackendMode(): Promise<BackendMode> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    const resp = await fetch(withBase("/api/health"), { method: "GET", signal: controller.signal });
+    clearTimeout(timer);
+    if (resp.ok) {
+      const data = (await resp.json()) as { status?: string; ml?: unknown };
+      if (data.status === "ok" && data.ml) return "local-python";
     }
-    return "cloud-standalone";
-  })();
+  } catch {
+    // unreachable or timed out
+  }
+  return "cloud-standalone";
+}
+
+export function getBackendMode(): Promise<BackendMode> {
+  // A reachable Python backend is sticky: no need to re-probe on every call.
+  if (_mode === "local-python") return Promise.resolve(_mode);
+  if (_modePromise) return _modePromise;
+  if (_mode && Date.now() - _modeCheckedAt < MODE_RETRY_MS) return Promise.resolve(_mode);
+  _modePromise = detectBackendMode().then((mode) => {
+    _mode = mode;
+    _modeCheckedAt = Date.now();
+    _modePromise = null;
+    _modeListeners.forEach((cb) => cb(mode));
+    return mode;
+  });
   return _modePromise;
+}
+
+/** Force a fresh probe (e.g. the user pasted a new server address, or clicked "Reconectar"). */
+export function refreshBackendMode(): Promise<BackendMode> {
+  resetBackendMode();
+  return getBackendMode();
+}
+
+/** Observe mode changes so the UI can warn the user instead of degrading silently. */
+export function onBackendModeChange(cb: (mode: BackendMode) => void): () => void {
+  _modeListeners.add(cb);
+  return () => {
+    _modeListeners.delete(cb);
+  };
 }
 
 async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {

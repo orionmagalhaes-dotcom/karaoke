@@ -1,6 +1,6 @@
-import React, { useState } from "react";
-import { Mic2, Sparkles, X } from "lucide-react";
-import { api, setStoredToken } from "../api";
+import React, { useEffect, useState } from "react";
+import { Mic2, Server, Sparkles, X } from "lucide-react";
+import { api, getBackendBase, getBackendMode, setBackendBase, setStoredToken } from "../api";
 import type { User } from "../types";
 
 const COLORS = ["#ec4899", "#8b5cf6", "#06b6d4", "#10b981", "#f59e0b", "#ef4444"];
@@ -24,6 +24,20 @@ export function AuthModal({
   const [color, setColor] = useState(COLORS[0]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const [serverOpen, setServerOpen] = useState(false);
+  const [serverUrl, setServerUrl] = useState(() => getBackendBase());
+  const [connected, setConnected] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    getBackendMode()
+      .then((m) => {
+        const isPython = m === "local-python";
+        setConnected(isPython);
+        if (!isPython) setServerOpen(true);
+      })
+      .catch(() => setConnected(false));
+  }, []);
 
   if (!open) return null;
 
@@ -86,6 +100,54 @@ export function AuthModal({
             <h2 className="text-lg font-bold text-white">Conta VozAtiva Karaokê</h2>
             <p className="text-xs text-slate-400">Salve suas notas, evolua na IA e interaja na rede social</p>
           </div>
+        </div>
+
+        <div className="mb-5 p-3 rounded-2xl bg-white/5 border border-white/10">
+          <button
+            type="button"
+            onClick={() => setServerOpen((o) => !o)}
+            className="w-full text-xs font-semibold text-cyan-300 flex items-center gap-1.5"
+          >
+            <Server className="w-3.5 h-3.5" />
+            Servidor: {connected === null ? "verificando..." : connected ? "IA neural MDX ativa" : "modo básico (sem IA neural)"}
+          </button>
+          {serverOpen && (
+            <div className="mt-2.5 space-y-2">
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                Cole o endereço do seu servidor (túnel do PC) para ativar a separação neural de voz.
+                Deixe vazio para usar apenas o modo básico do navegador.
+              </p>
+              <input
+                value={serverUrl}
+                onChange={(e) => setServerUrl(e.target.value)}
+                placeholder="https://exemplo.trycloudflare.com"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-black/40 border border-white/10 text-xs text-white focus:border-cyan-500 outline-none"
+              />
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBackendBase(serverUrl);
+                    window.location.reload();
+                  }}
+                  className="flex-1 py-2 rounded-xl bg-cyan-600 text-white text-xs font-bold hover:opacity-95 transition"
+                >
+                  Salvar e reconectar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setServerUrl("");
+                    setBackendBase(null);
+                    window.location.reload();
+                  }}
+                  className="px-3 py-2 rounded-xl bg-white/10 text-slate-200 text-xs font-semibold hover:bg-white/20 transition"
+                >
+                  Limpar
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {demoUsers.length > 0 && (

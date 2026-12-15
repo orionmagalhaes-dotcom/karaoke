@@ -9,7 +9,16 @@ import {
   User as UserIcon,
   Users,
 } from "lucide-react";
-import { api, buildWsUrl, getStoredToken, setStoredToken } from "./api";
+import {
+  api,
+  buildWsUrl,
+  getBackendMode,
+  getStoredToken,
+  onBackendModeChange,
+  refreshBackendMode,
+  setStoredToken,
+  type BackendMode,
+} from "./api";
 import { UserAvatar } from "./components/ScoreBadges";
 import type { FactoryStatus, Performance, Song, User } from "./types";
 import { AuthModal } from "./views/AuthModal";
@@ -46,6 +55,31 @@ export function App() {
   const [coachRefreshKey, setCoachRefreshKey] = useState(0);
 
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [backendMode, setBackendMode] = useState<BackendMode | null>(null);
+  const [reconnecting, setReconnecting] = useState(false);
+
+  // Track backend reachability so we can warn the user instead of degrading silently.
+  useEffect(() => {
+    let alive = true;
+    getBackendMode().then((m) => {
+      if (alive) setBackendMode(m);
+    });
+    const off = onBackendModeChange((m) => setBackendMode(m));
+    return () => {
+      alive = false;
+      off();
+    };
+  }, []);
+
+  async function handleReconnectBackend() {
+    setReconnecting(true);
+    try {
+      const m = await refreshBackendMode();
+      setBackendMode(m);
+    } finally {
+      setReconnecting(false);
+    }
+  }
 
   // Capture PWA install prompt
   useEffect(() => {
@@ -213,7 +247,23 @@ export function App() {
   ];
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row pb-20 lg:pb-0">
+    <>
+      {backendMode === "cloud-standalone" && (
+        <div className="bg-amber-500/15 border-b border-amber-500/40 px-4 py-2.5 flex flex-wrap items-center gap-2 text-amber-100">
+          <span className="text-xs sm:text-sm flex-1 min-w-[220px]">
+            <strong>Modo básico ativo.</strong> O servidor de karaokê não está acessível, então as músicas usam
+            prévias de ~30s e a remoção de voz é simples. Reconecte para ter músicas completas e voz isolada por IA.
+          </span>
+          <button
+            onClick={handleReconnectBackend}
+            disabled={reconnecting}
+            className="px-3 py-1.5 rounded-xl bg-amber-500 text-black text-xs font-bold disabled:opacity-60"
+          >
+            {reconnecting ? "Reconectando..." : "Reconectar"}
+          </button>
+        </div>
+      )}
+      <div className="min-h-screen flex flex-col lg:flex-row pb-20 lg:pb-0">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 border-r border-white/10 bg-black/40 p-4 justify-between sticky top-0 h-screen">
         <div className="space-y-6">
@@ -445,7 +495,8 @@ export function App() {
           onModelUpdated={() => setCoachRefreshKey((k) => k + 1)}
         />
       )}
-    </div>
+      </div>
+    </>
   );
 }
 
