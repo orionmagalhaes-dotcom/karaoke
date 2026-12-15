@@ -1,0 +1,27 @@
+# Render blueprint for the VozAtiva AI Karaokê backend (FastAPI + MDX-Net + Whisper).
+# Deploy: Render Dashboard -> New -> Blueprint -> select this repository.
+services:
+  - type: web
+    name: vozativa-backend
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: VOZATIVA_STORAGE_DIR
+        value: /var/data
+      - key: VOZATIVA_CORS_ORIGINS
+        value: "*"
+      # Keep the always-on pre-processing factory off on the cloud instance so the
+      # on-demand neural MDX separation stays responsive (re-enable anytime in the app).
+      - key: VOZATIVA_FACTORY_ENABLED
+        value: "0"
+    # Persistent disk keeps the database, models, recordings and avatars across deploys.
+    # A disk requires a paid instance type. To run on the free plan instead, delete this block
+    # (the storage will reset on every deploy/restart).
+    disk:
+      name: vozativa-storage
+      mountPath: /var/data
+      sizeGB: 10

@@ -1,0 +1,18 @@
+.git
+.gitignore
+*.md
+iniciar_karaoke.bat
+
+**/__pycache__
+**/*.pyc
+
+frontend/node_modules
+frontend/dist
+frontend/tsconfig.tsbuildinfo
+
+# Heavy runtime data that must not be baked into the image (the catalog DB is copied explicitly).
+storage/songs
+storage/recordings
+storage/avatars
+storage/models
+storage/.jwt_secret

@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Frontend dependencies, build output and TS incremental state
+frontend/node_modules/
+frontend/dist/
+frontend/tsconfig.tsbuildinfo
+
+# Heavy runtime data: separated audio stems, recordings, avatars and downloaded models.
+# These are produced at runtime and must never be versioned (they are downloaded or
+# regenerated on the host). Only storage/karaoke.db (the seed catalog) is committed.
+storage/songs/
+storage/recordings/
+storage/avatars/
+storage/models/
+storage/.jwt_secret
+storage/auto_prep.json
